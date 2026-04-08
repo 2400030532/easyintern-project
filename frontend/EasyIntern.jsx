@@ -76,6 +76,8 @@ const GlobalStyles = () => (
 );
 
 /* ─── DESIGN TOKENS ─────────────────────────────────────────────────────── */
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
+
 const C = {
   bg:        "#0c0c0f",
   surface:   "#111116",
@@ -191,11 +193,10 @@ const ADMIN_INTERNS = [
 function Navbar({ page, setPage, role, setRole, setPage2 }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const fn = () => setScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", fn);
-    return () => window.removeEventListener("scroll", fn);
+    fetch(`${API_BASE_URL}/internships`)
+      .then(res => res.json())
+      .then(data => setInternships(data));
   }, []);
-
   return (
     <nav style={{
       position: "fixed", top: 0, left: 0, right: 0, zIndex: 200,
@@ -282,7 +283,12 @@ function HomePage({ setPage }) {
               <span style={{ fontSize:14 }}>✦</span> Your Internship Journey Starts Here
             </div>
 
-            <h1 className="fade-up d2" style={{ fontFamily:"'Syne', sans-serif", fontSize:"clamp(42px,5vw,72px)", fontWeight:800, lineHeight:1.05, letterSpacing:"-2px", marginBottom:28 }}>
+            {/* <h1 className="fade-up d2" style={{ fontFamily:"ui-sans-serif", fontSize:"clamp(42px,5vw,72px)", fontWeight:800, lineHeight:1.05, letterSpacing:"-2px", marginBottom:28 }}>
+              Transform Your<br />
+              <span style={{ color:C.text }}>Intern</span><span style={{ color:C.purple }}>ship</span>{" "}
+              <span style={{ color:"#3a3a4a" }}>Hunt</span>
+            </h1> */}
+            <h1 className="fade-up d2"style={{fontFamily: "system-ui, sans-serif", fontSize: "clamp(36px, 5vw, 64px)", fontWeight: 800, lineHeight: 1.1, letterSpacing: "-1.5px", marginBottom: 28}}>
               Transform Your<br />
               <span style={{ color:C.text }}>Intern</span><span style={{ color:C.purple }}>ship</span>{" "}
               <span style={{ color:"#3a3a4a" }}>Hunt</span>

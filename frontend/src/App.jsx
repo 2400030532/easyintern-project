@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import API from "./Api";
+import { getInternships } from "./internshipService";
 
 /* ─── GLOBAL STYLES ─────────────────────────────────────────────────────── */
 const GlobalStyles = () => (
@@ -450,9 +452,11 @@ function AuthPage({ mode, setMode, onLogin }) {
   const [role, setRole] = useState("student");
   const [form, setForm] = useState({ name:"", pen:"", phone:"", email:"", password:"", location:"" });
   const [errors, setErrors] = useState({});
+  const [authError, setAuthError] = useState("");
   const isSignup = mode === "signup";
 
   const validate = () => {
+    setAuthError("");
     const newErrors = {};
     // Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -479,12 +483,37 @@ function AuthPage({ mode, setMode, onLogin }) {
       }
     }
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    if (Object.keys(newErrors).length > 0) {
+      return false;
+    }
+
+    return true;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      onLogin(role);
+  const handleSubmit = async () => {
+    if (!validate()) {
+      return;
+    }
+
+    try {
+      const payload = {
+        fullName: form.name,
+        pen: form.pen,
+        phone: form.phone,
+        email: form.email.toLowerCase(),
+        password: form.password,
+        location: form.location,
+        role,
+      };
+
+      const endpoint = isSignup ? "/auth/signup" : "/auth/login";
+      const response = await API.post(endpoint, payload);
+      const userData = response.data;
+      setAuthError("");
+      onLogin({ id: userData.id, fullName: userData.fullName, email: userData.email, role: userData.role });
+    } catch (error) {
+      const message = error?.response?.data?.message || error?.message || "Authentication failed";
+      setAuthError(message);
     }
   };
 
@@ -532,6 +561,7 @@ function AuthPage({ mode, setMode, onLogin }) {
               <Field label="Location"          id="location" type="text"    value={form.location} onChange={v=>setForm({...form,location:v})} placeholder="Hyderabad, India" />
             )}
 
+            {authError && <div style={{ color: C.red, marginBottom: 12, fontSize: 13, fontWeight: 600 }}>{authError}</div>}
             <button onClick={handleSubmit} style={{
               marginTop:8, padding:"13px", borderRadius:10, fontSize:15, fontWeight:600,
               background:C.purple, color:"#fff", transition:"all 0.2s",
@@ -597,13 +627,39 @@ function InternshipsPage({ onApply, role }) {
   const [search, setSearch]   = useState("");
   const [filter, setFilter]   = useState("All");
   const [detail, setDetail]   = useState(null);
+  const [internships, setInternships] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const filtered = INTERNSHIPS.filter(i =>
+  useEffect(() => {
+    const fetchInternships = async () => {
+      try {
+        const response = await getInternships();
+        setInternships(response.data);
+      } catch (error) {
+        console.error("Failed to fetch internships:", error);
+        // Fallback to mock data if API fails
+        setInternships(INTERNSHIPS);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchInternships();
+  }, []);
+
+  const filtered = internships.filter(i =>
     (filter==="All" || i.location===filter) &&
     (i.title.toLowerCase().includes(search.toLowerCase()) || i.company.toLowerCase().includes(search.toLowerCase()))
   );
 
   if (detail) return <InternshipDetail item={detail} onBack={() => setDetail(null)} onApply={() => { onApply(detail); setDetail(null); }} role={role} />;
+
+  if (loading) {
+    return (
+      <div style={{ maxWidth:1200, margin:"0 auto", padding:"100px 48px 60px", textAlign:"center" }}>
+        <div style={{ fontSize:18, color:C.textMuted }}>Loading internships...</div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth:1200, margin:"0 auto", padding:"100px 48px 60px" }}>
@@ -655,11 +711,15 @@ function InternshipsPage({ onApply, role }) {
 
             <div style={{ fontWeight:600, fontSize:15, marginBottom:14, lineHeight:1.4 }}>{item.title}</div>
 
-            {/* Skills */}
-            <div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:18 }}>
-              {item.skills.map(s => <Badge key={s} color={C.textMuted}>{s}</Badge>)}
-            </div>
-
+           {/* Skills */}
+<div style={{ display:"flex", gap:6, flexWrap:"wrap", marginBottom:18 }}>
+  {(typeof item.skills === "string"
+    ? item.skills.split(",")
+    : []
+  ).map((s, i) => (
+    <Badge key={i} color={C.textMuted}>{s}</Badge>
+  ))}
+</div>
             {/* Footer */}
             <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", paddingTop:16, borderTop:`1px solid ${C.border}` }}>
               <span style={{ fontSize:14, fontWeight:700, color:C.green }}>{item.stipend}</span>
@@ -1015,18 +1075,32 @@ export default function App() {
   const [role,    setRole]    = useState(null);
   const [authMode,setAuthMode]= useState("signup");
   const [toast,   setToast]   = useState(null);
-
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api/v1";
+  
   const showToast = (msg, color = C.green) => {
     setToast({ msg, color });
     setTimeout(() => setToast(null), 3500);
   };
+    const [internships, setInternships] = useState([]);
+  const [user, setUser] = useState(null);
 
-  const handleLogin = (r) => {
-    setRole(r);
-    if(r==="student")       setPage("student");
-    else if(r==="employer") setPage("employer");
-    else                    setPage("employer");   // admin uses same portal
-    showToast(`Welcome! Signed in as ${r} ✓`);
+  // ✅ STEP 3 (put here)
+  useEffect(() => {
+    fetchInternships();
+  }, []);
+
+  const fetchInternships = async () => {
+    const res = await fetch(`${API_BASE_URL}/internships`);
+    const data = await res.json();
+    setInternships(data);
+  };
+  const handleLogin = (userData) => {
+    setRole(userData.role);
+    setUser(userData);
+    if (userData.role === "student")       setPage("student");
+    else if (userData.role === "employer") setPage("employer");
+    else                                    setPage("employer");   // admin uses same portal
+    showToast(`Welcome! Signed in as ${userData.role} ✓`);
   };
 
   const handleApply = (item) => {
